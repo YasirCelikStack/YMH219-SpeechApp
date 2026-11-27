@@ -1,0 +1,20 @@
+# Visual Studio / .NET derleme çıktıları
+[Bb]in/
+[Oo]bj/
+.vs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# Rider / VS Code
+.idea/
+.vscode/
+
+# NuGet
+packages/
+*.nupkg
+
+# Uygulamanın kaydettiği çıktılar
+konusma_*.txt
+okuma_*.wav
