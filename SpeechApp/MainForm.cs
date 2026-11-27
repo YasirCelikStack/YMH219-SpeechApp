@@ -117,7 +117,7 @@ namespace SpeechApp
 
             var transcriptHeader = new Label
             {
-                Text = "Tanınan cümleler (zaman damgalı)",
+                Text = "Tanınan cümleler (zaman damgalı, güven %)",
                 Dock = DockStyle.Top,
                 Height = 20,
                 Font = new Font("Segoe UI", 9, FontStyle.Bold)
@@ -342,13 +342,13 @@ namespace SpeechApp
             List<RecognizerOption> recognizers = SpeechToTextService.GetRecognizers();
 
             _btnListen.Click += BtnListen_Click;
-            _btnStopListen.Click += (s, e) => _stt.Stop();
+            _btnStopListen.Click += async (s, e) => await _stt.StopAsync();
             _btnClearStt.Click += (s, e) => { _txtStt.Clear(); _lstTranscript.Items.Clear(); _transcript.Clear(); };
             _btnSaveTxt.Click += BtnSaveTxt_Click;
 
             _stt.TextRecognized += (text, confidence) => RunOnUi(() => OnTextRecognized(text, confidence));
             _stt.Hypothesis += text => RunOnUi(() => _lblHypothesis.Text = $"Duyulan: {text}...");
-            _stt.AudioLevelChanged += level => RunOnUi(() => _prgMicLevel.Value = Math.Clamp(level, 0, 100));
+            _stt.QualityWarning += warning => RunOnUi(() => { if (warning.Length > 0) _lblHypothesis.Text = $"⚠ {warning}"; });
             _stt.ErrorOccurred += message => RunOnUi(() =>
                 MessageBox.Show(message, "Konuşma tanıma", MessageBoxButtons.OK, MessageBoxIcon.Warning));
             _stt.ListeningStopped += () => RunOnUi(OnListeningStopped);
@@ -356,14 +356,14 @@ namespace SpeechApp
             if (recognizers.Count == 0)
             {
                 _cmbRecognizer.Enabled = false;
-                SetLabel(_lblSttState, "Konuşma tanıma motoru yüklü değil", Color.Red);
-                _lblHypothesis.Text = "Ayarlar > Saat ve dil > Konuşma bölümünden bir konuşma dili (ör. English (US)) yükleyin.";
+                SetLabel(_lblSttState, "Konuşma tanıma dili bulunamadı", Color.Red);
+                _lblHypothesis.Text = "Ayarlar > Saat ve dil > Dil ve bölge bölümünden konuşma tanıma destekli bir dil (ör. English (US)) yükleyin.";
                 return;
             }
 
             _cmbRecognizer.Items.AddRange(recognizers.Cast<object>().ToArray());
 
-            // Türkçe varsa onu, yoksa İngilizce (ABD), o da yoksa ilk motoru seç
+            // Türkçe destekleniyorsa onu, yoksa İngilizce (ABD), o da yoksa ilk dili seç
             _cmbRecognizer.SelectedItem =
                 recognizers.FirstOrDefault(r => r.CultureName == "tr-TR") ??
                 recognizers.FirstOrDefault(r => r.CultureName == "en-US") ??
@@ -373,22 +373,27 @@ namespace SpeechApp
             _lblHypothesis.Text = "Dinlemeyi başlatın ve konuşun.";
         }
 
-        private void BtnListen_Click(object? sender, EventArgs e)
+        private async void BtnListen_Click(object? sender, EventArgs e)
         {
             if (_cmbRecognizer.SelectedItem is not RecognizerOption option)
             {
-                MessageBox.Show("Bu bilgisayarda kullanılabilir bir konuşma tanıma motoru yok.\n\n" +
-                                "Ayarlar > Saat ve dil > Konuşma bölümünden bir konuşma dili (ör. English (United States)) yükleyip uygulamayı yeniden başlatın.",
+                MessageBox.Show("Bu bilgisayarda konuşma tanıma destekli bir dil yok.\n\n" +
+                                "Ayarlar > Saat ve dil > Dil ve bölge bölümünden English (United States) dilini konuşma tanıma ile yükleyip uygulamayı yeniden başlatın.",
                     "Konuşma servisi bulunamadı", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
 
+            _btnListen.Enabled = false;
+            SetLabel(_lblSttState, "● Hazırlanıyor...", Color.DarkOrange);
+
             try
             {
-                _stt.Start(option);
+                await _stt.StartAsync(option);
             }
             catch (SpeechServiceException ex)
             {
+                _btnListen.Enabled = true;
+                SetLabel(_lblSttState, "● Hazır", Color.Gray);
                 MessageBox.Show(ex.Message, "Konuşma servisi hatası", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
@@ -397,6 +402,7 @@ namespace SpeechApp
             _btnStopListen.Enabled = true;
             _cmbRecognizer.Enabled = false;
             SetLabel(_lblSttState, "● Dinleniyor", Color.Red);
+            _prgMicLevel.Style = ProgressBarStyle.Marquee; // dinleme sürüyor göstergesi
             _lblHypothesis.Text = "Konuşabilirsiniz...";
             UpdateActiveOperation();
         }
@@ -417,6 +423,7 @@ namespace SpeechApp
             _btnListen.Enabled = true;
             _btnStopListen.Enabled = false;
             _cmbRecognizer.Enabled = _cmbRecognizer.Items.Count > 0;
+            _prgMicLevel.Style = ProgressBarStyle.Blocks;
             _prgMicLevel.Value = 0;
             SetLabel(_lblSttState, "● Durduruldu", Color.Gray);
             UpdateActiveOperation();
