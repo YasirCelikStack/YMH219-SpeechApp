@@ -9,7 +9,13 @@ namespace SpeechApp
     public class MainForm : Form
     {
         private TextToSpeechService? _tts;                  // ses aygıtı yoksa null kalır
-        private readonly SpeechToTextService _stt = new();
+        // İki konuşma tanıma motoru; hangisinin kullanılacağı listeden seçilir (ortak arayüz: ISpeechToTextService)
+        private readonly ISpeechToTextService[] _sttEngines =
+        {
+            new ModernSpeechToTextService(),
+            new ClassicSpeechToTextService()
+        };
+        private ISpeechToTextService _stt;
         private readonly List<TranscriptEntry> _transcript = new();
 
         // Vurgulanan son kelimenin konumu (vurguyu kaldırmak için)
@@ -39,7 +45,8 @@ namespace SpeechApp
         private readonly Label _lblTtsState = new() { AutoSize = true, Margin = new Padding(10, 8, 0, 0), Font = new Font("Segoe UI", 10, FontStyle.Bold) };
 
         // ---------- STT kontrolleri ----------
-        private readonly ComboBox _cmbRecognizer = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 260 };
+        private readonly ComboBox _cmbEngine = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 230 };
+        private readonly ComboBox _cmbRecognizer = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 200 };
         private readonly Button _btnListen = new() { Text = "🎤 Dinlemeyi Başlat", Width = 150, Height = 30 };
         private readonly Button _btnStopListen = new() { Text = "⏹ Durdur", Width = 90, Height = 30, Enabled = false };
         private readonly Button _btnClearStt = new() { Text = "Temizle", Width = 80, Height = 30 };
@@ -74,6 +81,8 @@ namespace SpeechApp
             MinimumSize = new Size(860, 480);
             StartPosition = FormStartPosition.CenterScreen;
 
+            _stt = _sttEngines[0];
+
             BuildUi();
             InitTextToSpeech();
             InitSpeechToText();
@@ -81,7 +90,7 @@ namespace SpeechApp
 
             FormClosing += (s, e) =>
             {
-                _stt.Dispose();
+                foreach (ISpeechToTextService engine in _sttEngines) engine.Dispose();
                 _tts?.Dispose();
             };
         }
@@ -111,7 +120,9 @@ namespace SpeechApp
 
             // --- STT sekmesi ---
             var sttTab = new TabPage("Sesten Metne (STT)");
-            var sttBar = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 44, Padding = new Padding(6) };
+            var sttBar = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 80, Padding = new Padding(6) };
+            sttBar.Controls.Add(MakeLabel("Motor:"));
+            sttBar.Controls.Add(_cmbEngine);
             sttBar.Controls.Add(MakeLabel("Dil:"));
             sttBar.Controls.AddRange(new Control[] { _cmbRecognizer, _btnListen, _btnStopListen, _btnClearStt, _btnSaveTxt, _prgMicLevel, _lblSttState });
 
@@ -339,46 +350,71 @@ namespace SpeechApp
 
         private void InitSpeechToText()
         {
-            List<RecognizerOption> recognizers = SpeechToTextService.GetRecognizers();
-
             _btnListen.Click += BtnListen_Click;
             _btnStopListen.Click += async (s, e) => await _stt.StopAsync();
             _btnClearStt.Click += (s, e) => { _txtStt.Clear(); _lstTranscript.Items.Clear(); _transcript.Clear(); };
             _btnSaveTxt.Click += BtnSaveTxt_Click;
 
-            _stt.TextRecognized += (text, confidence) => RunOnUi(() => OnTextRecognized(text, confidence));
-            _stt.Hypothesis += text => RunOnUi(() => _lblHypothesis.Text = $"Duyulan: {text}...");
-            _stt.QualityWarning += warning => RunOnUi(() => { if (warning.Length > 0) _lblHypothesis.Text = $"⚠ {warning}"; });
-            _stt.ErrorOccurred += message => RunOnUi(() =>
-                MessageBox.Show(message, "Konuşma tanıma", MessageBoxButtons.OK, MessageBoxIcon.Warning));
-            _stt.ListeningStopped += () => RunOnUi(OnListeningStopped);
-
-            if (recognizers.Count == 0)
+            // Her iki motorun olaylarını bağla (aynı anda sadece seçili olan çalışır)
+            foreach (ISpeechToTextService engine in _sttEngines)
             {
-                _cmbRecognizer.Enabled = false;
-                SetLabel(_lblSttState, "Konuşma tanıma dili bulunamadı", Color.Red);
-                _lblHypothesis.Text = "Ayarlar > Saat ve dil > Dil ve bölge bölümünden konuşma tanıma destekli bir dil (ör. English (US)) yükleyin.";
+                engine.TextRecognized += (text, confidence) => RunOnUi(() => OnTextRecognized(text, confidence));
+                engine.Hypothesis += text => RunOnUi(() => _lblHypothesis.Text = $"Duyulan: {text}...");
+                engine.QualityWarning += warning => RunOnUi(() => { if (warning.Length > 0) _lblHypothesis.Text = $"⚠ {warning}"; });
+                engine.AudioLevelChanged += level => RunOnUi(() =>
+                {
+                    if (_prgMicLevel.Style == ProgressBarStyle.Blocks) _prgMicLevel.Value = Math.Clamp(level, 0, 100);
+                });
+                engine.ErrorOccurred += message => RunOnUi(() =>
+                    MessageBox.Show(message, "Konuşma tanıma", MessageBoxButtons.OK, MessageBoxIcon.Warning));
+                engine.ListeningStopped += () => RunOnUi(OnListeningStopped);
+
+                _cmbEngine.Items.Add(engine.EngineName);
+            }
+
+            _cmbEngine.SelectedIndexChanged += (s, e) =>
+            {
+                _stt = _sttEngines[_cmbEngine.SelectedIndex];
+                LoadLanguages();
+            };
+            _cmbEngine.SelectedIndex = 0; // LoadLanguages() burada çağrılır
+        }
+
+        /// <summary>Seçili motorun desteklediği dilleri listeye doldurur.</summary>
+        private void LoadLanguages()
+        {
+            List<RecognizerOption> languages = _stt.GetLanguages();
+
+            _cmbRecognizer.Items.Clear();
+            _cmbRecognizer.Items.AddRange(languages.Cast<object>().ToArray());
+            _cmbRecognizer.Enabled = languages.Count > 0;
+            _btnListen.Enabled = true;
+
+            if (languages.Count == 0)
+            {
+                SetLabel(_lblSttState, "Bu motor için dil bulunamadı", Color.Red);
+                _lblHypothesis.Text = "Ayarlar > Saat ve dil > Dil ve bölge bölümünden English (US) dilini konuşma tanıma ile yükleyin veya diğer motoru deneyin.";
                 return;
             }
 
-            _cmbRecognizer.Items.AddRange(recognizers.Cast<object>().ToArray());
-
             // Türkçe destekleniyorsa onu, yoksa İngilizce (ABD), o da yoksa ilk dili seç
             _cmbRecognizer.SelectedItem =
-                recognizers.FirstOrDefault(r => r.CultureName == "tr-TR") ??
-                recognizers.FirstOrDefault(r => r.CultureName == "en-US") ??
-                recognizers[0];
+                languages.FirstOrDefault(r => r.CultureName == "tr-TR") ??
+                languages.FirstOrDefault(r => r.CultureName == "en-US") ??
+                languages[0];
 
             SetLabel(_lblSttState, "● Hazır", Color.Gray);
-            _lblHypothesis.Text = "Dinlemeyi başlatın ve konuşun.";
+            _lblHypothesis.Text = _stt is ModernSpeechToTextService
+                ? "Modern motor: internet ve 'Çevrimiçi konuşma tanıma' ayarı gerekir."
+                : "Klasik motor: internet gerekmez; konuşunca yeşil çubuk mikrofon seviyesini gösterir.";
         }
 
         private async void BtnListen_Click(object? sender, EventArgs e)
         {
             if (_cmbRecognizer.SelectedItem is not RecognizerOption option)
             {
-                MessageBox.Show("Bu bilgisayarda konuşma tanıma destekli bir dil yok.\n\n" +
-                                "Ayarlar > Saat ve dil > Dil ve bölge bölümünden English (United States) dilini konuşma tanıma ile yükleyip uygulamayı yeniden başlatın.",
+                MessageBox.Show("Seçili motor için konuşma tanıma dili yok.\n\n" +
+                                "Diğer motoru deneyin veya Ayarlar > Saat ve dil > Dil ve bölge bölümünden English (United States) dilini konuşma tanıma ile yükleyip uygulamayı yeniden başlatın.",
                     "Konuşma servisi bulunamadı", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
@@ -401,8 +437,11 @@ namespace SpeechApp
             _btnListen.Enabled = false;
             _btnStopListen.Enabled = true;
             _cmbRecognizer.Enabled = false;
+            _cmbEngine.Enabled = false;
             SetLabel(_lblSttState, "● Dinleniyor", Color.Red);
-            _prgMicLevel.Style = ProgressBarStyle.Marquee; // dinleme sürüyor göstergesi
+
+            // Modern motor ses seviyesi vermez → kayan çubuk; klasik motorda çubuk mikrofon seviyesini gösterir
+            _prgMicLevel.Style = _stt is ModernSpeechToTextService ? ProgressBarStyle.Marquee : ProgressBarStyle.Blocks;
             _lblHypothesis.Text = "Konuşabilirsiniz...";
             UpdateActiveOperation();
         }
@@ -423,6 +462,7 @@ namespace SpeechApp
             _btnListen.Enabled = true;
             _btnStopListen.Enabled = false;
             _cmbRecognizer.Enabled = _cmbRecognizer.Items.Count > 0;
+            _cmbEngine.Enabled = true;
             _prgMicLevel.Style = ProgressBarStyle.Blocks;
             _prgMicLevel.Value = 0;
             SetLabel(_lblSttState, "● Durduruldu", Color.Gray);

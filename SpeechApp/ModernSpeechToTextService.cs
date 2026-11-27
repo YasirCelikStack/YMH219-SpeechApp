@@ -3,12 +3,6 @@ using Windows.Media.SpeechRecognition;
 
 namespace SpeechApp
 {
-    /// <summary>Kullanıcıya listede gösterilecek konuşma tanıma dili.</summary>
-    public record RecognizerOption(string Id, string CultureName, string DisplayName)
-    {
-        public override string ToString() => $"{DisplayName} ({CultureName})";
-    }
-
     /// <summary>
     /// Windows 10/11'in modern konuşma tanıma API'sini (Windows.Media.SpeechRecognition) sarar.
     /// Sürekli dikte (ContinuousRecognitionSession + Dictation konusu) kullanır.
@@ -16,7 +10,7 @@ namespace SpeechApp
     /// ancak Windows ayarlarında "Çevrimiçi konuşma tanıma" açık ve internet bağlantısı olmalıdır.
     /// Olaylar arka plan iş parçacığından gelir; form bunları arayüz iş parçacığına aktarmalıdır.
     /// </summary>
-    public sealed class SpeechToTextService : IDisposable
+    public sealed class ModernSpeechToTextService : ISpeechToTextService
     {
         // Windows'un bu durumlar için verdiği hata kodları
         private const int PrivacyPolicyNotAccepted = unchecked((int)0x80045509);
@@ -25,6 +19,7 @@ namespace SpeechApp
         private SpeechRecognizer? _recognizer;
         private SpeechRecognizer? _stoppedRecognizer; // durdurulan motor; bir sonraki başlatmada bırakılır
 
+        public string EngineName => "Modern (Windows çevrimiçi dikte)";
         public bool IsListening => _recognizer != null;
         public string CurrentLanguage { get; private set; } = "";
 
@@ -37,6 +32,9 @@ namespace SpeechApp
         /// <summary>Ses kalitesi uyarısı (çok gürültülü, çok sessiz vb.).</summary>
         public event Action<string>? QualityWarning;
 
+        /// <summary>Bu motor ses seviyesi vermez; arayüz uyumu için var.</summary>
+        public event Action<int>? AudioLevelChanged { add { } remove { } }
+
         /// <summary>Dinleme sırasında hata oluştu (ör. internet koptu, mikrofon çıkarıldı).</summary>
         public event Action<string>? ErrorOccurred;
 
@@ -44,7 +42,7 @@ namespace SpeechApp
         public event Action? ListeningStopped;
 
         /// <summary>Serbest dikte destekleyen diller. Hiç yoksa boş liste döner.</summary>
-        public static List<RecognizerOption> GetRecognizers()
+        public List<RecognizerOption> GetLanguages()
         {
             try
             {

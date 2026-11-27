@@ -7,11 +7,11 @@ yazılan metni sesli okur, mikrofondan alınan konuşmayı metne çevirir.
 ## Kullanılan Teknolojiler
 - C# / .NET 10, Windows Forms (hedef: `net10.0-windows10.0.19041.0`)
 - **Metin okuma (TTS):** NuGet `System.Speech` (10.0.0) → `SpeechSynthesizer`
-- **Konuşma tanıma (STT):** Windows 10/11 modern konuşma API'si `Windows.Media.SpeechRecognition`
-  → `SpeechRecognizer`, `ContinuousRecognitionSession`, dikte (`SpeechRecognitionTopicConstraint`)
-
-> İlk sürümde STT için `System.Speech`'in eski `SpeechRecognitionEngine` motoru kullanılmıştı; serbest konuşmada
-> doğruluğu çok düşük olduğu için modern Windows motoruna geçildi.
+- **Konuşma tanıma (STT):** iki motor, arayüzden seçilebilir (ortak arayüz `ISpeechToTextService`):
+  - **Modern:** Windows 10/11 `Windows.Media.SpeechRecognition` → `SpeechRecognizer`, `ContinuousRecognitionSession`, dikte.
+    Daha doğrudur; internet ve "Çevrimiçi konuşma tanıma" ayarı gerekir.
+  - **Klasik:** `System.Speech.Recognition` → `SpeechRecognitionEngine` + `DictationGrammar`.
+    İnternet gerektirmez ve mikrofon ses seviyesini gösterir, ancak serbest konuşmada doğruluğu düşüktür.
 
 ## Özellikler
 **Metinden Sese (TTS) sekmesi**
@@ -21,10 +21,10 @@ yazılan metni sesli okur, mikrofondan alınan konuşmayı metne çevirir.
 - Metni **.wav ses dosyası** olarak kaydetme
 
 **Sesten Metne (STT) sekmesi**
-- Konuşma tanıma dili seçimi (Türkçe destekleniyorsa otomatik seçilir, yoksa English (US))
+- **Motor seçimi** (Modern / Klasik) ve dil seçimi (Türkçe destekleniyorsa otomatik seçilir, yoksa English (US))
 - **Dinlemeyi Başlat / Durdur**, **Temizle**
 - Mikrofondan alınan konuşma metin alanına aktarılır; konuşurken anlık tahmin ("Duyulan: ...") gösterilir
-- Dinleme göstergesi ve ses kalitesi uyarıları (ör. "Ortam çok gürültülü", "Ses çok kısık")
+- Dinleme göstergesi: klasik motorda mikrofon ses seviyesi, modern motorda ses kalitesi uyarıları (ör. "Ortam çok gürültülü")
 - Tanınan cümleler **zaman damgası ve güven yüzdesiyle** listelenir *(isteğe bağlı)*
 - Dönüştürülen metni **.txt dosyasına kaydetme** *(isteğe bağlı)*
 
@@ -37,7 +37,9 @@ yazılan metni sesli okur, mikrofondan alınan konuşmayı metne çevirir.
 |---|---|
 | `TextToSpeechService` | `SpeechSynthesizer`'ı sarar: oku, duraklat, devam, durdur, ses/hız/düzey, WAV kaydı; durum ve kelime olayları |
 | `TtsState` | Okuma durumu: `Ready`, `Speaking`, `Paused` |
-| `SpeechToTextService` | `Windows.Media.SpeechRecognition.SpeechRecognizer`'ı sarar: dil listesi, async dinle/durdur; tanıma, tahmin, kalite uyarısı, hata olayları; Windows hata kodlarını anlaşılır mesajlara çevirir |
+| `ISpeechToTextService` | Konuşma tanıma motorlarının ortak arayüzü (form sadece bunu bilir) |
+| `ModernSpeechToTextService` | `Windows.Media.SpeechRecognition` ile çevrimiçi dikte; Windows hata kodlarını anlaşılır mesajlara çevirir |
+| `ClassicSpeechToTextService` | `System.Speech` `SpeechRecognitionEngine` ile çevrimdışı dikte; mikrofon seviyesi olayı |
 | `RecognizerOption` | Listede gösterilen tanıma dili |
 | `TranscriptEntry` | Tanınan tek cümle: zaman, metin, güven |
 | `SpeechServiceException` | Mikrofon/motor sorunlarında kullanıcıya gösterilecek anlaşılır hata |
@@ -51,13 +53,14 @@ yazılan metni sesli okur, mikrofondan alınan konuşmayı metne çevirir.
 2. `YMH219-SpeechApp.slnx` dosyasını Visual Studio 2026 ile açın (.NET 10 SDK gerekir).
 3. `F5` ile çalıştırın.
 
-### Konuşma tanıma için gereksinimler
+### Konuşma tanıma için gereksinimler (Modern motor)
 1. **Konuşma tanıma destekli bir dil:** Ayarlar → Saat ve dil → Dil ve bölge → Dil ekle → **English (United States)** (konuşma tanıma ile).
 2. **Çevrimiçi konuşma tanıma açık olmalı:** Ayarlar → Gizlilik ve güvenlik → **Konuşma** → "Çevrimiçi konuşma tanıma" → **Açık**.
 3. **Mikrofon izni:** Ayarlar → Gizlilik ve güvenlik → **Mikrofon** → "Masaüstü uygulamalarının mikrofona erişmesine izin ver" → **Açık**.
 4. **İnternet bağlantısı** (dikte Windows'un çevrimiçi servisiyle yapılır).
 
 Bunlardan biri eksikse uygulama çökmez; hangi ayarın açılması gerektiğini mesajla söyler.
+Modern motor çalışmazsa listeden **Klasik** motor seçilebilir (sadece 1. madde ve mikrofon izni gerekir).
 Uygulama sesi Windows'un **varsayılan mikrofonundan** alır (Ayarlar → Sistem → Ses → Giriş).
 
 ## Ekran Görüntüleri
