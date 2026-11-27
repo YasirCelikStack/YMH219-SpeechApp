@@ -1,14 +1,17 @@
 # Speech-to-Text ve Text-to-Speech Uygulaması
 
 Nesne Tabanlı Programlama (YMH 219) dersi ek uygulama ödevi.
-Windows Speech API (`System.Speech`) ile ses ve metin arasında çift yönlü dönüşüm yapan bir Windows Forms uygulaması:
+Windows'un konuşma API'leriyle ses ve metin arasında çift yönlü dönüşüm yapan bir Windows Forms uygulaması:
 yazılan metni sesli okur, mikrofondan alınan konuşmayı metne çevirir.
 
 ## Kullanılan Teknolojiler
-- C# / .NET 10, Windows Forms
-- NuGet: `System.Speech` (10.0.0)
-  - `SpeechSynthesizer` → metin okuma (TTS)
-  - `SpeechRecognitionEngine` + `DictationGrammar` → konuşma tanıma (STT)
+- C# / .NET 10, Windows Forms (hedef: `net10.0-windows10.0.19041.0`)
+- **Metin okuma (TTS):** NuGet `System.Speech` (10.0.0) → `SpeechSynthesizer`
+- **Konuşma tanıma (STT):** Windows 10/11 modern konuşma API'si `Windows.Media.SpeechRecognition`
+  → `SpeechRecognizer`, `ContinuousRecognitionSession`, dikte (`SpeechRecognitionTopicConstraint`)
+
+> İlk sürümde STT için `System.Speech`'in eski `SpeechRecognitionEngine` motoru kullanılmıştı; serbest konuşmada
+> doğruluğu çok düşük olduğu için modern Windows motoruna geçildi.
 
 ## Özellikler
 **Metinden Sese (TTS) sekmesi**
@@ -18,10 +21,10 @@ yazılan metni sesli okur, mikrofondan alınan konuşmayı metne çevirir.
 - Metni **.wav ses dosyası** olarak kaydetme
 
 **Sesten Metne (STT) sekmesi**
-- Konuşma tanıma dili/motoru seçimi (Türkçe yüklüyse otomatik seçilir, yoksa English (US))
+- Konuşma tanıma dili seçimi (Türkçe destekleniyorsa otomatik seçilir, yoksa English (US))
 - **Dinlemeyi Başlat / Durdur**, **Temizle**
 - Mikrofondan alınan konuşma metin alanına aktarılır; konuşurken anlık tahmin ("Duyulan: ...") gösterilir
-- Mikrofon **ses seviyesi göstergesi**
+- Dinleme göstergesi ve ses kalitesi uyarıları (ör. "Ortam çok gürültülü", "Ses çok kısık")
 - Tanınan cümleler **zaman damgası ve güven yüzdesiyle** listelenir *(isteğe bağlı)*
 - Dönüştürülen metni **.txt dosyasına kaydetme** *(isteğe bağlı)*
 
@@ -34,8 +37,8 @@ yazılan metni sesli okur, mikrofondan alınan konuşmayı metne çevirir.
 |---|---|
 | `TextToSpeechService` | `SpeechSynthesizer`'ı sarar: oku, duraklat, devam, durdur, ses/hız/düzey, WAV kaydı; durum ve kelime olayları |
 | `TtsState` | Okuma durumu: `Ready`, `Speaking`, `Paused` |
-| `SpeechToTextService` | `SpeechRecognitionEngine`'i sarar: motor listesi, dinle/durdur; tanıma, tahmin, ses seviyesi, hata olayları |
-| `RecognizerOption` | Listede gösterilen tanıma motoru (dil) |
+| `SpeechToTextService` | `Windows.Media.SpeechRecognition.SpeechRecognizer`'ı sarar: dil listesi, async dinle/durdur; tanıma, tahmin, kalite uyarısı, hata olayları; Windows hata kodlarını anlaşılır mesajlara çevirir |
+| `RecognizerOption` | Listede gösterilen tanıma dili |
 | `TranscriptEntry` | Tanınan tek cümle: zaman, metin, güven |
 | `SpeechServiceException` | Mikrofon/motor sorunlarında kullanıcıya gösterilecek anlaşılır hata |
 | `MainForm` | İki sekmeli arayüz ve olayların bağlanması |
@@ -48,20 +51,22 @@ yazılan metni sesli okur, mikrofondan alınan konuşmayı metne çevirir.
 2. `YMH219-SpeechApp.slnx` dosyasını Visual Studio 2026 ile açın (.NET 10 SDK gerekir).
 3. `F5` ile çalıştırın.
 
-### Konuşma tanıma için gereksinim
-`System.Speech` Windows'un klasik konuşma tanıma motorlarını kullanır. Bu motorlar **Türkçe'yi desteklemez**;
-İngilizce gibi desteklenen bir dil yüklü olmalıdır:
-- **Ayarlar → Saat ve dil → Dil ve bölge → Dil ekle → English (United States)** → "Konuşma tanıma" seçeneğiyle yükleyin.
-- **Ayarlar → Gizlilik ve güvenlik → Mikrofon** bölümünde masaüstü uygulamalarının mikrofona erişimine izin verin.
+### Konuşma tanıma için gereksinimler
+1. **Konuşma tanıma destekli bir dil:** Ayarlar → Saat ve dil → Dil ve bölge → Dil ekle → **English (United States)** (konuşma tanıma ile).
+2. **Çevrimiçi konuşma tanıma açık olmalı:** Ayarlar → Gizlilik ve güvenlik → **Konuşma** → "Çevrimiçi konuşma tanıma" → **Açık**.
+3. **Mikrofon izni:** Ayarlar → Gizlilik ve güvenlik → **Mikrofon** → "Masaüstü uygulamalarının mikrofona erişmesine izin ver" → **Açık**.
+4. **İnternet bağlantısı** (dikte Windows'un çevrimiçi servisiyle yapılır).
 
-Hiç motor yüklü değilse uygulama STT sekmesinde bunu belirtir ve dinlemeyi başlatmaz.
+Bunlardan biri eksikse uygulama çökmez; hangi ayarın açılması gerektiğini mesajla söyler.
+Uygulama sesi Windows'un **varsayılan mikrofonundan** alır (Ayarlar → Sistem → Ses → Giriş).
 
 ## Ekran Görüntüleri
 ![Metinden Sese](screenshots/tts.png)
 ![Sesten Metne](screenshots/stt.png)
 
 ## Bilinen Sınırlamalar / Geliştirme Notları
-- Klasik Windows konuşma tanıma motorları Türkçe'yi desteklemediği için STT İngilizce çalışır.
+- Windows'un dikte servisi Türkçe'yi desteklemiyorsa STT İngilizce çalışır.
+- Konuşma tanıma internet bağlantısı gerektirir; ses Microsoft'un çevrimiçi servisine gönderilir.
 - TTS'de görünen sesler bilgisayarda yüklü SAPI seslerine bağlıdır; Türkçe ses yoksa Türkçe metin İngilizce aksanla okunur.
 - Okuma ve dinleme aynı anda açılırsa mikrofon hoparlörden gelen sesi de algılayabilir.
 - Uygulama yalnızca Windows'ta çalışır.
