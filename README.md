@@ -69,7 +69,10 @@ Uygulama sesi Windows'un **varsayılan mikrofonundan** alır (Ayarlar → Sistem
 
 ## Bilinen Sınırlamalar / Geliştirme Notları
 - Windows'un dikte servisi Türkçe'yi desteklemiyorsa STT İngilizce çalışır.
-- Konuşma tanıma internet bağlantısı gerektirir; ses Microsoft'un çevrimiçi servisine gönderilir.
+- **Modern motor** internet bağlantısı gerektirir; ses Microsoft'un çevrimiçi servisine gönderilir.
+  Bazı bilgisayarlarda Windows ayarları doğru olsa bile ses almayabilir; bu durumda Klasik motor kullanılabilir.
+- **Klasik motor** çevrimdışı çalışır ama eski SAPI dikte motoru olduğu için serbest konuşmada doğruluğu düşüktür
+  (özellikle aksanlı İngilizcede güven %20'nin altında kalabilir). Net ve yavaş konuşmak sonucu iyileştirir.
 - TTS'de görünen sesler bilgisayarda yüklü SAPI seslerine bağlıdır; Türkçe ses yoksa Türkçe metin İngilizce aksanla okunur.
 - Okuma ve dinleme aynı anda açılırsa mikrofon hoparlörden gelen sesi de algılayabilir.
 - Uygulama yalnızca Windows'ta çalışır.
