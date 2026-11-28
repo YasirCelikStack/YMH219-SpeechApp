@@ -10,7 +10,8 @@ namespace SpeechApp
     /// Konuşma tanıma motorlarının ortak arayüzü.
     /// Form sadece bu arayüzü bilir; hangi motorun kullanıldığı çalışma anında seçilir (polymorphism).
     ///  - ModernSpeechToTextService : Windows 10/11 çevrimiçi dikte (daha doğru, internet ister)
-    ///  - ClassicSpeechToTextService: System.Speech çevrimdışı motor (internet istemez, doğruluğu düşük)
+    ///  - ClassicSpeechToTextService: System.Speech çevrimdışı serbest dikte (internet istemez, doğruluğu düşük)
+    ///  - CommandSpeechToTextService: System.Speech çevrimdışı komut modu (sınırlı cümle, doğruluğu yüksek)
     /// </summary>
     public interface ISpeechToTextService : IDisposable
     {
@@ -37,7 +38,7 @@ namespace SpeechApp
         /// <summary>Ses kalitesi uyarısı (sadece modern motor).</summary>
         event Action<string>? QualityWarning;
 
-        /// <summary>Mikrofon ses seviyesi 0..100 (sadece klasik motor).</summary>
+        /// <summary>Mikrofon ses seviyesi 0..100 (sadece System.Speech motorları).</summary>
         event Action<int>? AudioLevelChanged;
 
         event Action<string>? ErrorOccurred;
